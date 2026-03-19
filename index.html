@@ -134,6 +134,7 @@
         const closeModalBtn = document.getElementById('closeModalBtn');
 
         let currentImage = null;
+        let originalFileName = '';
 
         function showModal(title, message) {
             modalTitle.textContent = title;
@@ -151,6 +152,8 @@
         imageInput.addEventListener('change', function(e) {
             const file = e.target.files[0];
             if (!file) return;
+
+            originalFileName = file.name.replace(/\.[^/.]+$/, '');
 
             if (!file.type.startsWith('image/')) {
                 showModal('오류', '이미지 파일만 업로드 가능합니다.');
@@ -234,7 +237,7 @@
             
             // Create a temporary link
             const link = document.createElement('a');
-            link.download = '홍천군_로고_투명.png';
+            link.download = originalFileName + '_투명.png';
             link.href = resultCanvas.toDataURL('image/png');
             document.body.appendChild(link);
             link.click();
