@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>이미지 배경 투명화 도구</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* 투명 배경을 확인하기 위한 바둑판 무늬 패턴 */
+        .checkerboard {
+            background-color: #f0f0f0;
+            background-image: 
+                linear-gradient(45deg, #ccc 25%, transparent 25%),
+                linear-gradient(-45deg, #ccc 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #ccc 75%),
+                linear-gradient(-45deg, transparent 75%, #ccc 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-800 p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+        <!-- Header -->
+        <div class="bg-blue-600 p-6 text-white text-center">
+            <h1 class="text-2xl sm:text-3xl font-bold flex items-center justify-center gap-3">
+                <i data-lucide="image-minus" class="w-8 h-8"></i>
+                초간단 로고 배경 제거기
+            </h1>
+            <p class="mt-2 text-blue-100">이미지를 업로드하면 흰색 배경이 자동으로 투명해집니다.</p>
+        </div>
+
+        <div class="p-6 sm:p-8 flex flex-col items-center">
+            
+            <!-- Upload Area -->
+            <div id="uploadArea" class="w-full max-w-md border-2 border-dashed border-blue-300 rounded-xl p-8 text-center bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer mb-8 relative">
+                <input type="file" id="imageInput" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                <div class="flex flex-col items-center justify-center pointer-events-none">
+                    <i data-lucide="upload-cloud" class="w-12 h-12 text-blue-500 mb-3"></i>
+                    <p class="text-lg font-semibold text-blue-700">여기를 클릭하여 이미지 업로드</p>
+                    <p class="text-sm text-blue-500 mt-1">또는 이미지를 드래그 앤 드롭 하세요.</p>
+                </div>
+            </div>
+
+            <!-- Workspace Area (Hidden by default) -->
+            <div id="workspaceArea" class="w-full hidden flex-col items-center">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 w-full mb-8">
+                    <!-- Original Image -->
+                    <div class="flex flex-col items-center">
+                        <h2 class="text-lg font-bold text-gray-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="image" class="w-5 h-5"></i> 원본 이미지
+                        </h2>
+                        <div class="w-full h-64 border rounded-lg overflow-hidden flex items-center justify-center bg-gray-100">
+                            <img id="originalImg" class="max-w-full max-h-full object-contain" alt="Original">
+                        </div>
+                    </div>
+
+                    <!-- Result Image -->
+                    <div class="flex flex-col items-center">
+                        <h2 class="text-lg font-bold text-gray-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="check-circle" class="w-5 h-5 text-green-500"></i> 결과 (투명 배경)
+                        </h2>
+                        <div class="w-full h-64 border rounded-lg overflow-hidden flex items-center justify-center checkerboard relative">
+                            <canvas id="resultCanvas" class="max-w-full max-h-full object-contain"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="w-full max-w-lg bg-gray-50 p-6 rounded-xl border border-gray-200 mb-8">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="toleranceSlider" class="font-semibold text-gray-700 flex items-center gap-2">
+                            <i data-lucide="sliders" class="w-4 h-4"></i>
+                            흰색 제거 강도 (Tolerance)
+                        </label>
+                        <span id="toleranceValue" class="text-blue-600 font-bold">20</span>
+                    </div>
+                    <input type="range" id="toleranceSlider" min="0" max="150" value="20" class="w-full h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    <p class="text-xs text-gray-500 mt-2">※ 로고 테두리에 흰색 잔상이 남으면 강도를 높이고, 로고 안쪽 색상까지 지워지면 강도를 낮추세요.</p>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex gap-4">
+                    <button id="resetBtn" class="px-6 py-3 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-lg flex items-center gap-2 transition-colors">
+                        <i data-lucide="refresh-cw" class="w-5 h-5"></i> 다른 이미지
+                    </button>
+                    <button id="downloadBtn" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-lg flex items-center gap-2 transition-colors transform hover:scale-105">
+                        <i data-lucide="download" class="w-5 h-5"></i> 투명 이미지 다운로드
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Custom Modal/Alert -->
+    <div id="messageModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-6 max-w-sm w-full mx-4 shadow-2xl transform transition-all">
+            <div class="text-center">
+                <i data-lucide="info" class="w-12 h-12 text-blue-500 mx-auto mb-4"></i>
+                <h3 id="modalTitle" class="text-lg font-bold text-gray-900 mb-2">알림</h3>
+                <p id="modalMessage" class="text-gray-600 mb-6"></p>
+                <button id="closeModalBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                    확인
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Elements
+        const imageInput = document.getElementById('imageInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const workspaceArea = document.getElementById('workspaceArea');
+        const originalImg = document.getElementById('originalImg');
+        const resultCanvas = document.getElementById('resultCanvas');
+        const toleranceSlider = document.getElementById('toleranceSlider');
+        const toleranceValue = document.getElementById('toleranceValue');
+        const resetBtn = document.getElementById('resetBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const ctx = resultCanvas.getContext('2d');
+
+        // Modal Elements
+        const messageModal = document.getElementById('messageModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+
+        let currentImage = null;
+
+        function showModal(title, message) {
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            messageModal.classList.remove('hidden');
+            messageModal.classList.add('flex');
+        }
+
+        closeModalBtn.addEventListener('click', () => {
+            messageModal.classList.add('hidden');
+            messageModal.classList.remove('flex');
+        });
+
+        // Handle File Selection
+        imageInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                showModal('오류', '이미지 파일만 업로드 가능합니다.');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    currentImage = img;
+                    originalImg.src = img.src;
+                    
+                    // Set canvas dimensions
+                    resultCanvas.width = img.width;
+                    resultCanvas.height = img.height;
+                    
+                    // Show workspace, hide upload area
+                    uploadArea.classList.add('hidden');
+                    workspaceArea.classList.remove('hidden');
+                    workspaceArea.classList.add('flex');
+                    
+                    processImage();
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        });
+
+        // Image Processing Function
+        function processImage() {
+            if (!currentImage) return;
+
+            const width = currentImage.width;
+            const height = currentImage.height;
+            const tolerance = parseInt(toleranceSlider.value);
+
+            // Draw original to canvas
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(currentImage, 0, 0);
+
+            // Get pixel data
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+
+            // Target color to remove (White)
+            const targetR = 255;
+            const targetG = 255;
+            const targetB = 255;
+
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                // alpha is data[i + 3]
+
+                // Calculate color difference (simple Manhattan distance for performance)
+                // If it's close to white, make it transparent
+                if (
+                    Math.abs(r - targetR) <= tolerance &&
+                    Math.abs(g - targetG) <= tolerance &&
+                    Math.abs(b - targetB) <= tolerance
+                ) {
+                    data[i + 3] = 0; // Set alpha to 0 (transparent)
+                }
+            }
+
+            // Put modified pixels back
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        // Handle Slider Change
+        toleranceSlider.addEventListener('input', function() {
+            toleranceValue.textContent = this.value;
+            processImage();
+        });
+
+        // Handle Download
+        downloadBtn.addEventListener('click', function() {
+            if (!currentImage) return;
+            
+            // Create a temporary link
+            const link = document.createElement('a');
+            link.download = '홍천군_로고_투명.png';
+            link.href = resultCanvas.toDataURL('image/png');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+        // Handle Reset
+        resetBtn.addEventListener('click', function() {
+            currentImage = null;
+            imageInput.value = '';
+            uploadArea.classList.remove('hidden');
+            workspaceArea.classList.add('hidden');
+            workspaceArea.classList.remove('flex');
+        });
+
+        // Drag and drop styles
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('bg-blue-100', 'border-blue-500');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('bg-blue-100', 'border-blue-500');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('bg-blue-100', 'border-blue-500');
+            
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                imageInput.files = e.dataTransfer.files;
+                imageInput.dispatchEvent(new Event('change'));
+            }
+        });
+
+    </script>
+</body>
+</html>
+
